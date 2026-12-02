@@ -228,16 +228,13 @@ const RoadTestContext = createContext<RoadTestContextValue | null>(null);
 
 export function RoadTestProvider({ children }: { children: React.ReactNode }) {
   const { user, activeSiteId } = useAuth();
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
+  const isAdmin = user?.role === 'ADMIN';
   const isClerk = user?.role === 'CLERK';
   const isSingleSiteOperator = !isAdmin && !isClerk;
-  const technicianSiteId = activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0] || 'site_cranbourne_byd';
+  const technicianSiteId = activeSiteId;
 
-  const initialVeh = isSingleSiteOperator
-    ? INITIAL_DEMO_VEHICLES.find(
-        (v) => v.siteId?.toLowerCase() === technicianSiteId.toLowerCase()
-      ) || INITIAL_DEMO_VEHICLES[0]
-    : INITIAL_DEMO_VEHICLES[0];
+  const initialVeh = isAdmin ? INITIAL_DEMO_VEHICLES[0]
+    : INITIAL_DEMO_VEHICLES.find(v => v.siteId === technicianSiteId) ?? null;
 
   const [vehicle, setVehicle] = useState<RoadTestVehicle | null>(initialVeh);
   const [armed, setArmed] = useState(true);
@@ -250,9 +247,7 @@ export function RoadTestProvider({ children }: { children: React.ReactNode }) {
   const [distanceKm, setDistanceKm] = useState(0);
   const [fenceRadius, setFenceRadius] = useState(180);
   const [routePoints, setRoutePoints] = useState<RoutePoint[]>([DEFAULT_DEMO_ROUTE[0]]);
-  const [tripRecords, setTripRecords] = useState<RoadTestTripRecord[]>(
-    isSingleSiteOperator ? INITIAL_TRIP_RECORDS : []
-  );
+  const [tripRecords, setTripRecords] = useState<RoadTestTripRecord[]>([]);
   const [pendingCompletion, setPendingCompletion] = useState(false);
 
   const activeDriveIdRef = useRef<string | null>(null);
@@ -288,23 +283,19 @@ export function RoadTestProvider({ children }: { children: React.ReactNode }) {
 
   // Synchronize vehicle rooftop when technician profile or site changes
   useEffect(() => {
-    if (isSingleSiteOperator) {
+    if (!isAdmin) {
       setVehicle((curr) => {
-        if (!curr || (curr.siteId && curr.siteId.toLowerCase() !== technicianSiteId.toLowerCase())) {
-          return (
-            INITIAL_DEMO_VEHICLES.find(
-              (v) => v.siteId?.toLowerCase() === technicianSiteId.toLowerCase()
-            ) || INITIAL_DEMO_VEHICLES[0]
-          );
-        }
-        return curr;
+        if (curr?.siteId === technicianSiteId) return curr;
+        return INITIAL_DEMO_VEHICLES.find(v => v.siteId === technicianSiteId) ?? null;
       });
     }
-  }, [isSingleSiteOperator, technicianSiteId]);
+  }, [isAdmin, technicianSiteId]);
 
-  // Load historical drives from backend: scoped to rooftop for technicians,
-  // assigned sites for clerks, and all sites for admin/service managers.
+  // The backend scopes history to the account and the selected rooftop.
   useEffect(() => {
+    let current = true;
+    setTripRecords([]);
+    if (!user || (!isAdmin && !technicianSiteId)) return;
     const queryParams: any = { limit: 50 };
     if (isSingleSiteOperator) {
       queryParams.siteId = technicianSiteId;
@@ -312,6 +303,7 @@ export function RoadTestProvider({ children }: { children: React.ReactNode }) {
 
     roadTestService.getHistoricalDrives(queryParams)
       .then((res) => {
+        if (!current) return;
         const items = Array.isArray(res) ? res : (res?.items || res?.data || []);
         if (items.length > 0) {
           const mapped: RoadTestTripRecord[] = items.map((it: any) => ({
@@ -336,12 +328,11 @@ export function RoadTestProvider({ children }: { children: React.ReactNode }) {
             routePoints: it.routePoints ?? [],
           }));
           setTripRecords(mapped);
-        } else if (!isSingleSiteOperator) {
-          setTripRecords([]);
         }
       })
       .catch((e) => console.log('Historical drives fetch error:', e));
-  }, [isSingleSiteOperator, technicianSiteId]);
+    return () => { current = false; };
+  }, [isAdmin, isSingleSiteOperator, technicianSiteId, user]);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -796,13 +787,13 @@ export function RoadTestProvider({ children }: { children: React.ReactNode }) {
   const loadVehicleByROOrRego = useCallback(
     (query: string) => {
       const q = query.trim().toUpperCase();
-      if (!q) return false;
+      if (!q || (!isAdmin && !technicianSiteId)) return false;
       const found = INITIAL_DEMO_VEHICLES.find(
-        (v) =>
+        (v) => (isAdmin || v.siteId === technicianSiteId) && (
           v.repairOrder.toUpperCase().includes(q) ||
           v.registration.toUpperCase().includes(q) ||
           v.vin.toUpperCase().includes(q) ||
-          v.customerName.toUpperCase().includes(q)
+          v.customerName.toUpperCase().includes(q))
       );
       if (found) {
         setVehicle(found);
@@ -832,7 +823,7 @@ export function RoadTestProvider({ children }: { children: React.ReactNode }) {
       armVehicle();
       return true;
     },
-    [armVehicle, technicianSiteId]
+    [armVehicle, isAdmin, technicianSiteId]
   );
 
   return (

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -103,9 +103,8 @@ export const LoanVehiclesScreen: React.FC<LoanVehiclesScreenProps> = ({
 
   const isTechnician = user?.role === 'TECHNICIAN';
   const isClerk = user?.role === 'CLERK';
-  const isNetworkAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
-  const assignedSiteIds = user?.authorizedSiteIds?.length ? user.authorizedSiteIds : [];
-  const technicianSiteId = isNetworkAdmin ? 'all' : activeSiteId || user?.defaultSiteId || assignedSiteIds[0] || '';
+  const isNetworkAdmin = user?.role === 'ADMIN';
+  const technicianSiteId = isNetworkAdmin ? 'all' : activeSiteId;
   const [siteOptions, setSiteOptions] = useState<Site[]>([]);
   const siteById = useCallback((siteId?: string) => siteOptions.find((site) => site.id === siteId), [siteOptions]);
   const siteLabel = useCallback((site?: Site) => {
@@ -212,222 +211,24 @@ export const LoanVehiclesScreen: React.FC<LoanVehiclesScreenProps> = ({
     }
   }, [isTechnician, isClerk, technicianSiteId]);
 
+  const loanRequest = useRef(0);
   const fetchLoanData = useCallback(async () => {
+    const request = ++loanRequest.current;
+    const siteId = isNetworkAdmin ? selectedSiteId : technicianSiteId;
+    setLoading(true);
     try {
-      setLoading(true);
-      const data = await loanAgreementsApi.findAll(selectedSiteId !== 'all' ? selectedSiteId : undefined);
-      if (Array.isArray(data) && data.length > 0) {
-        setAgreements(data);
-      } else {
-        if (isClerk) {
-          setAgreements([]);
-          return;
-        }
-        // High fidelity mock agreements matching the design screenshot
-        const fallbackAgreements: LoanAgreement[] = [
-          {
-            id: 'lagr_1',
-            agreementNumber: 'LA-2041',
-            siteId: 'site_cranbourne_byd',
-            siteName: 'Booran BYD Cranbourne',
-            roNumber: '1BY-9EV',
-            purpose: 'SERVICE_LOANER',
-            status: 'ACTIVE',
-            templateVersion: 'v2026.1',
-            customer: {
-              name: 'Priya Nair',
-              dob: '1994-05-12',
-              mobile: '0412 889 104',
-              email: 'priya.nair@example.com',
-              residentialAddress: '14 High Street, Cranbourne VIC 3977',
-              licenceNumber: 'VIC-998231',
-              licenceState: 'VIC',
-              licenceExpiry: '2028-11-20',
-              licenceSighted: true,
-            },
-            vehicle: {
-              rego: 'CRN-882',
-              make: 'BYD',
-              model: 'BYD DOLPHIN',
-              year: 2024,
-              vin: 'LGXCH41D9P5628109',
-            },
-            loanStartDateTime: new Date().toISOString(),
-            dueBackDateTime: new Date(Date.now() + 6 * 3600 * 1000).toISOString(),
-            dailyKmCap: 50,
-            excessKmRate: 0.50,
-            basicInsuranceExcess: 2500,
-            outbound: {
-              odometerOut: 14280,
-              fuelLevelOutPercent: 100,
-              issuedAt: new Date().toISOString(),
-              issuedByStaffId: 'staff_1',
-              issuedByStaffName: 'Shaun Sumaru',
-            },
-            signatures: {
-              borrowerSignatureDataUrl: 'SIGNED',
-              borrowerSignedAt: new Date().toISOString(),
-              readAndAgreed: true,
-              electronicConsent: true,
-              privacyNoticeAcknowledged: true,
-              marketingConsent: false,
-              staffSignedAt: new Date().toISOString(),
-            },
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          },
-          {
-            id: 'lagr_2',
-            agreementNumber: 'LA-2038',
-            siteId: 'site_cranbourne_byd',
-            siteName: 'Booran BYD Cranbourne',
-            roNumber: '1ZX-9AB',
-            purpose: 'SERVICE_LOANER',
-            status: 'RETURNED',
-            templateVersion: 'v2026.1',
-            customer: {
-              name: 'James Cole',
-              dob: '1988-02-14',
-              mobile: '0418 772 391',
-              email: 'james.cole@example.com',
-              residentialAddress: '42 Station St, Cranbourne VIC 3977',
-              licenceNumber: 'VIC-881273',
-              licenceState: 'VIC',
-              licenceExpiry: '2027-04-18',
-              licenceSighted: true,
-            },
-            vehicle: {
-              rego: '1BY-4EV',
-              make: 'BYD',
-              model: 'ATTO 3 Extended',
-              year: 2024,
-              vin: 'LGXCE43C8P0192831',
-            },
-            loanStartDateTime: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
-            dueBackDateTime: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
-            dailyKmCap: 50,
-            excessKmRate: 0.50,
-            basicInsuranceExcess: 2500,
-            outbound: {
-              odometerOut: 18100,
-              fuelLevelOutPercent: 100,
-              issuedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
-              issuedByStaffId: 'staff_1',
-              issuedByStaffName: 'Shaun Sumaru',
-            },
-            inbound: {
-              odometerIn: 18450,
-              returnedAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
-            },
-            createdAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
-            updatedAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
-          },
-          {
-            id: 'lagr_3',
-            agreementNumber: 'LA-2033',
-            siteId: 'site_cranbourne_byd',
-            siteName: 'Booran BYD Cranbourne',
-            roNumber: '1VU-8QM',
-            purpose: 'SERVICE_LOANER',
-            status: 'RETURNED',
-            templateVersion: 'v2026.1',
-            customer: {
-              name: 'Mei Chen',
-              dob: '1992-09-03',
-              mobile: '0423 445 667',
-              email: 'mei.chen@example.com',
-              residentialAddress: '8 Berwick Rd, Narre Warren VIC 3805',
-              licenceNumber: 'VIC-556123',
-              licenceState: 'VIC',
-              licenceExpiry: '2026-08-30',
-              licenceSighted: true,
-            },
-            vehicle: {
-              rego: 'CRN-110',
-              make: 'BYD',
-              model: 'SEAL Performance AWD',
-              year: 2024,
-              vin: 'LGXCSEAL9P5628109',
-            },
-            loanStartDateTime: new Date(Date.now() - 96 * 3600 * 1000).toISOString(),
-            dueBackDateTime: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
-            dailyKmCap: 50,
-            excessKmRate: 0.50,
-            basicInsuranceExcess: 2500,
-            outbound: {
-              odometerOut: 9000,
-              fuelLevelOutPercent: 100,
-              issuedAt: new Date(Date.now() - 96 * 3600 * 1000).toISOString(),
-              issuedByStaffId: 'staff_1',
-              issuedByStaffName: 'Shaun Sumaru',
-            },
-            inbound: {
-              odometerIn: 9200,
-              returnedAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
-            },
-            createdAt: new Date(Date.now() - 96 * 3600 * 1000).toISOString(),
-            updatedAt: new Date(Date.now() - 72 * 3600 * 1000).toISOString(),
-          },
-          {
-            id: 'lagr_4',
-            agreementNumber: 'LA-2029',
-            siteId: 'site_cranbourne_byd',
-            siteName: 'Booran BYD Cranbourne',
-            roNumber: '1TY-4KL',
-            purpose: 'SERVICE_LOANER',
-            status: 'RETURNED',
-            templateVersion: 'v2026.1',
-            customer: {
-              name: 'Tom Walsh',
-              dob: '1985-11-23',
-              mobile: '0433 998 122',
-              email: 'tom.walsh@example.com',
-              residentialAddress: '19 Princes Hwy, Dandenong VIC 3175',
-              licenceNumber: 'VIC-112233',
-              licenceState: 'VIC',
-              licenceExpiry: '2029-01-15',
-              licenceSighted: true,
-            },
-            vehicle: {
-              rego: 'CRN-882',
-              make: 'BYD',
-              model: 'BYD DOLPHIN',
-              year: 2024,
-              vin: 'LGXCH41D9P5628109',
-            },
-            loanStartDateTime: new Date(Date.now() - 168 * 3600 * 1000).toISOString(),
-            dueBackDateTime: new Date(Date.now() - 144 * 3600 * 1000).toISOString(),
-            dailyKmCap: 50,
-            excessKmRate: 0.50,
-            basicInsuranceExcess: 2500,
-            outbound: {
-              odometerOut: 13600,
-              fuelLevelOutPercent: 100,
-              issuedAt: new Date(Date.now() - 168 * 3600 * 1000).toISOString(),
-              issuedByStaffId: 'staff_1',
-              issuedByStaffName: 'Shaun Sumaru',
-            },
-            inbound: {
-              odometerIn: 13900,
-              returnedAt: new Date(Date.now() - 144 * 3600 * 1000).toISOString(),
-            },
-            createdAt: new Date(Date.now() - 168 * 3600 * 1000).toISOString(),
-            updatedAt: new Date(Date.now() - 144 * 3600 * 1000).toISOString(),
-          },
-        ];
-        setAgreements(fallbackAgreements);
-      }
+      const data = siteId ? await loanAgreementsApi.findAll(siteId === 'all' ? undefined : siteId) : [];
+      if (request === loanRequest.current) setAgreements(Array.isArray(data) ? data : []);
     } catch (err: any) {
+      if (request === loanRequest.current) setAgreements([]);
       console.warn('Failed to load loan agreements:', err?.message);
-      if (isClerk) {
-        setAgreements([]);
-      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === loanRequest.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [isClerk, selectedSiteId]);
-
+  }, [isNetworkAdmin, selectedSiteId, technicianSiteId, user?.id]);
   const onRefresh = () => {
     setRefreshing(true);
     fetchLoanData();
@@ -531,7 +332,7 @@ export const LoanVehiclesScreen: React.FC<LoanVehiclesScreenProps> = ({
       <IssueLoanerWizardScreen
         initialRooftop={activeLabel}
         isRooftopLocked={isTechnician || isClerk}
-        allowedSiteIds={isClerk ? [technicianSiteId] : undefined}
+        allowedSiteIds={isNetworkAdmin ? undefined : technicianSiteId ? [technicianSiteId] : []}
         purpose={wizardPurpose}
         onBack={() => setIsWizardOpen(false)}
         onSuccess={(_newAgreement) => {

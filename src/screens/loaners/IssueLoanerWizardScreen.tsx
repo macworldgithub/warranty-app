@@ -147,18 +147,16 @@ export const IssueLoanerWizardScreen: React.FC<
   const [siteOptions, setSiteOptions] = useState<Site[]>([]);
   const allowedRooftops = useMemo(() => {
     const activeSites = siteOptions.filter((site) => site.isActive !== false);
-    const scopedSites = allowedSiteIds?.length
+    const scopedSites = allowedSiteIds
       ? activeSites.filter((site) => allowedSiteIds.includes(site.id))
       : activeSites;
     return scopedSites.map(toRooftopOption);
   }, [allowedSiteIds, siteOptions]);
-  const fleetVehicles = allowedSiteIds?.length
-    ? PREPOPULATED_VEHICLES.filter(veh =>
+  const fleetVehicles = PREPOPULATED_VEHICLES.filter(veh =>
         allowedRooftops.some(
           site => site.name.toLowerCase() === veh.rooftop.toLowerCase(),
         ),
-      )
-    : PREPOPULATED_VEHICLES;
+      );
 
   useEffect(() => {
     let mounted = true;

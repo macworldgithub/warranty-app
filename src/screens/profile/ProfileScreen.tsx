@@ -167,12 +167,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
     setEditName(targetUser.name || '');
     setEditEmail(targetUser.email || '');
     setEditRole(targetUser.role || 'TECHNICIAN');
-    setEditSiteId(targetUser.defaultSiteId || siteOptions[0]?.id || '');
-    setEditAuthorizedSiteIds(
-      targetUser.authorizedSiteIds?.length
-        ? targetUser.authorizedSiteIds
-        : [targetUser.defaultSiteId || siteOptions[0]?.id || ''].filter(Boolean),
-    );
+    const assigned = targetUser.authorizedSiteIds ?? [targetUser.defaultSiteId || ''].filter(Boolean);
+    const primary = targetUser.defaultSiteId;
+    setEditSiteId(primary && assigned.includes(primary) ? primary : assigned[0] || '');
+    setEditAuthorizedSiteIds(assigned);
     setEditPassword('');
     setEditModalVisible(true);
   };
@@ -187,8 +185,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
       Alert.alert('Validation Error', 'Please enter a valid work email address.');
       return;
     }
-    if (createRole === 'CLERK' && createAuthorizedSiteIds.length === 0) {
-      Alert.alert('Validation Error', 'Select at least one dealership site for this Warranty Clerk.');
+    if (createRole !== 'ADMIN' && createAuthorizedSiteIds.length === 0) {
+      Alert.alert('Validation Error', 'Select at least one dealership site for this account.');
       return;
     }
     if (!createSiteId) {
@@ -204,7 +202,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
         password: createPassword.trim() || 'Booran2026!',
         role: createRole,
         siteId: createSiteId,
-        authorizedSiteIds: createRole === 'CLERK' ? createAuthorizedSiteIds : [createSiteId],
+        authorizedSiteIds: createRole !== 'ADMIN' ? createAuthorizedSiteIds : [createSiteId],
       });
 
       Alert.alert('User Created', `Account for ${createName} (${createRole}) has been created successfully.`);
@@ -230,14 +228,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
       Alert.alert('Validation Error', 'Please enter the user full name.');
       return;
     }
-    if (editRole === 'CLERK' && editAuthorizedSiteIds.length === 0) {
-      Alert.alert('Validation Error', 'Select at least one dealership site for this Warranty Clerk.');
-      return;
-    }
-    if (!editSiteId) {
-      Alert.alert('Validation Error', 'Dealership sites are still loading or unavailable. Please try again.');
-      return;
-    }
 
     setEditSubmitting(true);
     try {
@@ -246,7 +236,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
         email: editEmail.trim(),
         role: editRole,
         siteId: editSiteId,
-        authorizedSiteIds: editRole === 'CLERK' ? editAuthorizedSiteIds : [editSiteId],
+        authorizedSiteIds: editRole !== 'ADMIN' ? editAuthorizedSiteIds : [editSiteId].filter(Boolean),
         ...(editPassword?.trim() ? { password: editPassword.trim() } : {}),
       });
 
@@ -262,7 +252,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
               email: editEmail.trim(),
               role: editRole,
               defaultSiteId: editSiteId,
-              authorizedSiteIds: editRole === 'CLERK' ? editAuthorizedSiteIds : [editSiteId],
+              authorizedSiteIds: editRole !== 'ADMIN' ? editAuthorizedSiteIds : [editSiteId].filter(Boolean),
             }
             : u
         )
@@ -720,14 +710,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
                 {/* Dealership Site Selector */}
                 <View style={styles.modalInputGroup}>
                   <Text style={styles.modalInputLabel}>
-                    {createRole === 'CLERK' ? 'Assigned Dealership Sites' : 'Primary Dealership Rooftop'}
+                    {createRole !== 'ADMIN' ? 'Assigned Dealership Sites' : 'Primary Dealership Rooftop'}
                   </Text>
                   {loadingSites && (
                     <Text style={styles.modalHintText}>Loading dealership rooftops...</Text>
                   )}
                   <View style={styles.sitePickerList}>
                     {siteOptions.map((site) => {
-                      const isChosen = createRole === 'CLERK'
+                      const isChosen = createRole !== 'ADMIN'
                         ? createAuthorizedSiteIds.includes(site.id)
                         : createSiteId === site.id;
                       return (
@@ -735,7 +725,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
                           key={site.id}
                           style={[styles.siteOption, isChosen && styles.siteOptionActive]}
                           onPress={() => {
-                            if (createRole === 'CLERK') {
+                            if (createRole !== 'ADMIN') {
                               toggleCreateSite(site.id);
                             } else {
                               setCreateSiteId(site.id);
@@ -758,7 +748,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
                       <Text style={styles.modalHintText}>No dealership rooftops returned by backend.</Text>
                     )}
                   </View>
-                  {createRole === 'CLERK' && createAuthorizedSiteIds.length > 0 && (
+                  {createRole !== 'ADMIN' && createAuthorizedSiteIds.length > 0 && (
                     <>
                       <Text style={[styles.modalInputLabel, { marginTop: spacing.md }]}>Default Site</Text>
                       <View style={styles.sitePickerList}>
@@ -934,14 +924,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
                 {/* Dealership Site Selector */}
                 <View style={styles.modalInputGroup}>
                   <Text style={styles.modalInputLabel}>
-                    {editRole === 'CLERK' ? 'Assigned Dealership Sites' : 'Primary Dealership Rooftop'}
+                    {editRole !== 'ADMIN' ? 'Assigned Dealership Sites' : 'Primary Dealership Rooftop'}
                   </Text>
                   {loadingSites && (
                     <Text style={styles.modalHintText}>Loading dealership rooftops...</Text>
                   )}
                   <View style={styles.sitePickerList}>
                     {siteOptions.map((site) => {
-                      const isChosen = editRole === 'CLERK'
+                      const isChosen = editRole !== 'ADMIN'
                         ? editAuthorizedSiteIds.includes(site.id)
                         : editSiteId === site.id;
                       return (
@@ -949,7 +939,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
                           key={site.id}
                           style={[styles.siteOption, isChosen && styles.siteOptionActive]}
                           onPress={() => {
-                            if (editRole === 'CLERK') {
+                            if (editRole !== 'ADMIN') {
                               toggleEditSite(site.id);
                             } else {
                               setEditSiteId(site.id);
@@ -972,7 +962,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onBack, onLogout }
                       <Text style={styles.modalHintText}>No dealership rooftops returned by backend.</Text>
                     )}
                   </View>
-                  {editRole === 'CLERK' && editAuthorizedSiteIds.length > 0 && (
+                  {editRole !== 'ADMIN' && editAuthorizedSiteIds.length > 0 && (
                     <>
                       <Text style={[styles.modalInputLabel, { marginTop: spacing.md }]}>Default Site</Text>
                       <View style={styles.sitePickerList}>

@@ -45,6 +45,7 @@ import { useCaseWizard } from '../../context/CaseWizardContext';
 import { apiClient } from '../../api/client';
 import { casesApi } from '../../api/cases.api';
 import { sitesApi } from '../../api/sites.api';
+import { assignedWarrantySiteIds } from '../../services/warrantyRooftops';
 import { offlineStorage } from '../../services/offlineStorage';
 import {
   rooftopVehiclesService,
@@ -95,11 +96,11 @@ export const VehicleListScreen: React.FC<VehicleListScreenProps> = ({
   const { user, activeSiteId } = useAuth();
   const { startNewCase } = useCaseWizard();
 
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
+  const isAdmin = user?.role === 'ADMIN';
   const isClerk = user?.role === 'CLERK';
   const technicianSiteId = isAdmin
     ? 'all'
-    : activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0] || '';
+    : activeSiteId;
   const canCaptureInspection = !isClerk;
 
   const [sites, setSites] = useState<Site[]>([]);
@@ -142,13 +143,16 @@ export const VehicleListScreen: React.FC<VehicleListScreenProps> = ({
   }, []);
 
   const fetchCases = useCallback(async () => {
+    const assigned = assignedWarrantySiteIds(user);
+    const pending = !user || isClerk ? [] : offlineStorage.getPendingUploads().filter(
+      item => item.technicianId === user.id && (isAdmin || assigned.includes(item.siteId)),
+    );
     try {
       const filters: any = { limit: 100 };
       if (isClerk) {
         filters.siteId = technicianSiteId;
       }
       const data = await casesApi.getCases(filters);
-      const pending = isClerk ? [] : offlineStorage.getPendingUploads();
       const serverList: WarrantyCase[] = Array.isArray(data) ? data : ((data as any)?.data ?? []);
       const serverIds = new Set(serverList.map((c: WarrantyCase) => c.id));
       const merged = [
@@ -159,13 +163,12 @@ export const VehicleListScreen: React.FC<VehicleListScreenProps> = ({
       const flagged = merged.filter((c) => c.status === 'Flagged').length;
       setFlaggedCount(flagged);
     } catch {
-      const pending = isClerk ? [] : offlineStorage.getPendingUploads();
       setCases(pending);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [isClerk, technicianSiteId]);
+  }, [isAdmin, isClerk, technicianSiteId, user]);
 
   useEffect(() => {
     fetchCases();
@@ -185,7 +188,7 @@ export const VehicleListScreen: React.FC<VehicleListScreenProps> = ({
   useEffect(() => {
     let active = true;
     setSavedInspections([]);
-    const assigned = new Set([user?.defaultSiteId, ...(user?.authorizedSiteIds || [])]);
+    const assigned = new Set(assignedWarrantySiteIds(user));
     const siteIds = effectiveSiteId === 'all'
       ? sites.filter(site => user?.role === 'ADMIN' || assigned.has(site.id)).map(site => site.id)
       : effectiveSiteId ? [effectiveSiteId] : [];
@@ -210,7 +213,6 @@ export const VehicleListScreen: React.FC<VehicleListScreenProps> = ({
 
     return (
       sites.find((s) => s.id === effectiveSiteId) ||
-      sites[0] ||
       {
         id: effectiveSiteId,
         name: effectiveSiteId || 'No rooftop assigned',

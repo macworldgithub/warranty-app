@@ -222,13 +222,13 @@ export const CaseWizardProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [state.resolvedRules, state.evidenceItems]);
 
   // Step 0 Setters
-  const setSite = (site: Site) => {
+  const setSite = useCallback((site: Site) => {
     setState(prev => ({
       ...prev,
       siteId: site.id,
       siteName: site.name,
     }));
-  };
+  }, []);
 
   const setBrand = async (brand: Brand) => {
     const brandId = brand.id || (brand as any).brandId || 'brand_byd';

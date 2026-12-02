@@ -37,13 +37,15 @@ import { offlineStorage } from '../../services/offlineStorage';
 import { casesApi } from '../../api/cases.api';
 import { loanAgreementsApi } from '../../api/loanAgreements.api';
 import { hoistApi } from '../../api/hoist.api';
+import { sitesApi } from '../../api/sites.api';
+import { availableWarrantySites } from '../../services/warrantyRooftops';
 import { roadTestService } from '../../services/roadtest.service';
 import { rooftopVehiclesService } from '../../services/rooftopVehicles.service';
 import { notificationsService, AppNotificationPayload } from '../../services/notifications.service';
 import { NotificationModal } from '../../components/notifications/NotificationModal';
 import { BottomNavBar } from '../../components/common/BottomNavBar';
 import { LogoutDialog } from '../../components/common/LogoutDialog';
-import { WarrantyCase, LoanAgreement } from '../../types';
+import { WarrantyCase, LoanAgreement, Site } from '../../types';
 
 const booranLogo = require('../../assets/images/booran-motors-transparent.png');
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -254,9 +256,21 @@ export const TechnicianHomeScreen: React.FC<TechnicianHomeScreenProps> = ({
   onLogout,
 }) => {
   const insets = useSafeAreaInsets();
-  const { user, activeSiteId, logout } = useAuth();
-  const { presenceStatus, siteName, toggleSimulatedPresence } = useGeofence();
-  const { isLiveDrive, demoRunning, tripRecords } = useRoadTest();
+  const { user, activeSiteId, logout, refreshMe, setActiveSiteId } = useAuth();
+  const { presenceStatus, toggleSimulatedPresence } = useGeofence();
+  const { isLiveDrive, demoRunning, pendingCompletion, tripRecords } = useRoadTest();
+  const [sites, setSites] = useState<Site[]>([]);
+  const assignedSites = availableWarrantySites(sites, user);
+  const siteName = assignedSites.find(site => site.id === activeSiteId)?.name;
+
+  useEffect(() => {
+    let current = true;
+    setSites([]);
+    void sitesApi.getSites().then(result => {
+      if (current) setSites(result);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [user]);
   const wizard = useCaseWizard();
   const isDriveActive = isLiveDrive || demoRunning;
   const isClerk = user?.role === 'CLERK';
@@ -371,7 +385,7 @@ export const TechnicianHomeScreen: React.FC<TechnicianHomeScreenProps> = ({
 
   const onRefresh = () => {
     setRefreshing(true);
-    loadDashboardData();
+    void refreshMe().then(loadDashboardData);
   };
 
   // Real Calculated Metrics
@@ -556,8 +570,13 @@ export const TechnicianHomeScreen: React.FC<TechnicianHomeScreenProps> = ({
             <View style={styles.rooftopTextCol}>
               <Text style={styles.rooftopEyebrow}>YOUR ASSIGNED ROOFTOP</Text>
               <Text style={styles.rooftopName} numberOfLines={1}>
-                {siteName || 'Booran BYD Cranbourne'}
+                {siteName || (user?.role === 'ADMIN' ? 'All dealerships' : 'No active dealership selected')}
               </Text>
+              {user?.role !== 'ADMIN' && assignedSites.filter(site => site.id !== activeSiteId).map(site => (
+                <TouchableOpacity key={site.id} accessibilityRole="button" disabled={isLiveDrive || demoRunning || pendingCompletion} onPress={() => setActiveSiteId(site.id)}>
+                  <Text style={styles.rooftopName}>{site.name}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
           </View>
           <View style={styles.assignedBadge}>
@@ -724,7 +743,7 @@ export const TechnicianHomeScreen: React.FC<TechnicianHomeScreenProps> = ({
               <Text style={styles.fullWidthTitle}>Profile & settings</Text>
               <Text style={styles.fullWidthSubtitle}>
                 {user?.name ? user.name.trim().toLowerCase() : 'shaun'}{'\n'}
-                {siteName || 'Booran BYD Cranbourne'}
+                {siteName || (user?.role === 'ADMIN' ? 'All dealerships' : 'No active dealership selected')}
               </Text>
             </View>
           </View>

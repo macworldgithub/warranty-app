@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -84,24 +84,14 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
   onOpenVehicles,
 }) => {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, activeSiteId } = useAuth();
   const userFirstName = user?.name ? user.name.trim().split(/\s+/)[0] : 'Shaun';
   const userInitials = getUserInitials(user?.name);
 
   // Active top navigation tab (Bays / Compliance / Logs)
   const [activeTab, setActiveTab] = useState<HoistViewMode>('bays');
 
-  // Determine user's assigned facility default
-  const defaultFacility: HoistFacility =
-    String(user?.workshopFacility) === 'southland'
-      ? 'southland'
-      : user?.workshopFacility === 'hyundai_chery'
-      ? 'hyundai_chery'
-      : user?.workshopFacility === 'byd_kia'
-        ? 'byd_kia'
-        : 'all';
-
-  const [selectedFacility, setSelectedFacility] = useState<HoistFacility>(defaultFacility);
+  const [selectedFacility, setSelectedFacility] = useState<HoistFacility>('all');
   const [hoists, setHoists] = useState<Hoist[]>([]);
   const [siteNames, setSiteNames] = useState<Record<string, string>>({});
 
@@ -131,30 +121,42 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
   const [logFilter, setLogFilter] = useState<'ALL' | 'PASS' | 'FAULT' | 'TAGGED'>('ALL');
   const [selectedLogDetail, setSelectedLogDetail] = useState<HoistInspection | null>(null);
 
+  const siteId = activeSiteId && activeSiteId !== 'all' ? activeSiteId : undefined;
+  const loadSequence = useRef(0);
   const loadData = useCallback(async () => {
+    const request = ++loadSequence.current;
     try {
       setLoading(true);
       const [hoistsData, summaryData, inspectionsData] = await Promise.all([
-        hoistApi.getHoists(selectedFacility === 'all' ? undefined : selectedFacility),
-        hoistApi.getSummary(selectedFacility === 'all' ? undefined : selectedFacility),
+        hoistApi.getHoists(undefined, siteId),
+        hoistApi.getSummary(selectedFacility === 'all' ? undefined : selectedFacility, siteId),
         hoistApi.getInspections({
           facility: selectedFacility === 'all' ? undefined : selectedFacility,
+          siteId,
           limit: 50,
         }),
       ]);
+      if (request !== loadSequence.current) return;
       setHoists(hoistsData || []);
       setSummary(summaryData || null);
       setInspections(inspectionsData || []);
     } catch (err) {
+      if (request !== loadSequence.current) return;
+      setHoists([]);
+      setSummary(null);
+      setInspections([]);
       console.error('Failed to load hoists data:', err);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === loadSequence.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [selectedFacility]);
+  }, [selectedFacility, siteId, user]);
 
   useEffect(() => {
     loadData();
+    return () => { loadSequence.current += 1; };
   }, [loadData]);
 
   const onRefresh = () => {
@@ -198,7 +200,7 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
   }, [inspections, selectedFacility, logFilter, searchQuery]);
 
   // Compliance calculations
-  const totalBays = summary?.totalHoists || hoists.length || 23;
+  const totalBays = summary?.totalHoists ?? hoists.length;
   const inspectedBays = summary?.inspectedToday || 0;
   const pendingBays = summary?.pendingToday || Math.max(0, totalBays - inspectedBays);
   const complianceRate = totalBays > 0 ? Math.round((inspectedBays / totalBays) * 100) : 0;
@@ -344,71 +346,23 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
 
       {/* ── FACILITY FILTER TABS ─────────────────────────────────────────── */}
       <View style={styles.facilityTabs}>
-        <TouchableOpacity
-          style={[
-            styles.facilityTab,
-            selectedFacility === 'all' && styles.facilityTabActive,
-          ]}
-          onPress={() => setSelectedFacility('all')}
-        >
-          <Text
-            style={[
-              styles.facilityTabText,
-              selectedFacility === 'all' && styles.facilityTabTextActive,
-            ]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <TouchableOpacity
+            style={[styles.facilityTab, selectedFacility === 'all' && styles.facilityTabActive]}
+            onPress={() => setSelectedFacility('all')}
           >
-            All ({totalBays})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.facilityTab,
-            selectedFacility === 'hyundai_chery' && styles.facilityTabActiveBlue,
-          ]}
-          onPress={() => setSelectedFacility('hyundai_chery')}
-        >
-          <Text
-            style={[
-              styles.facilityTabText,
-              selectedFacility === 'hyundai_chery' && styles.facilityTabTextActiveLight,
-            ]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            Hyundai/Chery (11)
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.facilityTab,
-            selectedFacility === 'byd_kia' && styles.facilityTabActiveEmerald,
-          ]}
-          onPress={() => setSelectedFacility('byd_kia')}
-        >
-          <Text
-            style={[
-              styles.facilityTabText,
-              selectedFacility === 'byd_kia' && styles.facilityTabTextActiveLight,
-            ]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            BYD/Kia (12)
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.facilityTab, selectedFacility === 'southland' && styles.facilityTabActive]}
-          onPress={() => setSelectedFacility('southland')}
-        >
-          <Text style={[styles.facilityTabText, selectedFacility === 'southland' && styles.facilityTabTextActive]}>
-            Southland{selectedFacility === 'southland' ? ` (${totalBays})` : ''}
-          </Text>
-        </TouchableOpacity>
+            <Text style={styles.facilityTabText}>All ({hoists.length})</Text>
+          </TouchableOpacity>
+          {Array.from(new Map(hoists.map(hoist => [hoist.facility, hoist.facilityName]))).map(([facility, name]) => (
+            <TouchableOpacity
+              key={facility}
+              style={[styles.facilityTab, selectedFacility === facility && styles.facilityTabActive]}
+              onPress={() => setSelectedFacility(facility)}
+            >
+              <Text style={styles.facilityTabText}>{name}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </View>
 
       {/* ── MAIN SCROLL CONTENT ─────────────────────────────────────────── */}
@@ -717,12 +671,11 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
               </View>
             </View>
 
-            {selectedFacility !== 'southland' && <>
+            {(hcHoists.length > 0 || bkHoists.length > 0) && <>
             {/* Facility Compliance Breakdown */}
             <Text style={styles.complianceSectionTitle}>Workshop Facility Breakdown</Text>
 
-            {/* Hyundai & Chery Workshop Card */}
-            <View style={styles.facilityComplianceCard}>
+            {hcHoists.length > 0 && <View style={styles.facilityComplianceCard}>
               <View style={styles.facilityComplianceHeader}>
                 <View style={styles.facilityComplianceLeft}>
                   <View
@@ -745,10 +698,9 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
                   ]}
                 />
               </View>
-            </View>
+            </View>}
 
-            {/* BYD & Kia Workshop Card */}
-            <View style={styles.facilityComplianceCard}>
+            {bkHoists.length > 0 && <View style={styles.facilityComplianceCard}>
               <View style={styles.facilityComplianceHeader}>
                 <View style={styles.facilityComplianceLeft}>
                   <View
@@ -771,7 +723,7 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
                   ]}
                 />
               </View>
-            </View>
+            </View>}
 
             </>}
 
@@ -987,9 +939,8 @@ export const HoistOverviewScreen: React.FC<HoistOverviewScreenProps> = ({
                       </View>
                       <View style={styles.logTimeCol}>
                         <Text style={styles.logFacilityText}>
-                          {log.facility === 'byd_kia'
-                            ? 'BYD / Kia Workshop'
-                            : 'Hyundai / Chery Workshop'}
+                          {hoists.find(hoist => hoist.id === log.hoistId)?.facilityName
+                            ?? siteNames[log.siteId] ?? 'Workshop'}
                         </Text>
                         <Text style={styles.logDateText}>
                           {log.shiftDate} at{' '}

@@ -95,11 +95,11 @@ export function RoadTestScreen({
 }: RoadTestScreenProps) {
   const insets = useSafeAreaInsets();
   const { user, activeSiteId } = useAuth();
-  const isNetworkAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
+  const isNetworkAdmin = user?.role === 'ADMIN';
   const isClerk = user?.role === 'CLERK';
   const technicianSiteId = isNetworkAdmin
     ? 'all'
-    : activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0] || '';
+    : activeSiteId;
 
   const {
     vehicle,
@@ -122,7 +122,6 @@ export function RoadTestScreen({
   const {
     presenceStatus,
     insideGeofence,
-    siteName,
     radiusMeters,
     liveCoords,
     customWorkshop,
@@ -175,7 +174,7 @@ export function RoadTestScreen({
     ? selectedAdminSiteId === 'all'
       ? 'All Rooftops & Dealerships'
       : selectedAdminSite?.name || selectedAdminSiteId
-    : siteName || 'Assigned Rooftop';
+    : siteOptions.find(site => site.id === technicianSiteId)?.name || 'No active dealership selected';
   const visibleTripRecords = useMemo(
     () =>
       isNetworkAdmin && selectedAdminSiteId !== 'all'
@@ -185,7 +184,6 @@ export function RoadTestScreen({
   );
 
   useEffect(() => {
-    if (!isNetworkAdmin) return;
     let mounted = true;
     sitesApi.getSites()
       .then((sites) => {
@@ -194,12 +192,12 @@ export function RoadTestScreen({
       })
       .catch((err) => {
         console.warn('Failed to load drive rooftop filters', err);
-        setSiteOptions([]);
+        if (mounted) setSiteOptions([]);
       });
     return () => {
       mounted = false;
     };
-  }, [isNetworkAdmin]);
+  }, [user]);
 
   // Pulse animation for live tracking badge
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -276,7 +274,7 @@ export function RoadTestScreen({
             vin: f.vin || 'LGXCE43C8P0192831',
             concern: f.concern || 'Internal test drive',
             siteId: f.siteId || technicianSiteId,
-            siteName: f.siteName || siteName || 'Booran Workshop',
+            siteName: f.siteName || 'Booran Workshop',
           }));
           const demoVehicles = scopedSiteId
             ? INITIAL_DEMO_VEHICLES.filter((v) => v.siteId === scopedSiteId)
@@ -293,7 +291,7 @@ export function RoadTestScreen({
         }
       })
       .catch(() => {});
-  }, [effectiveSiteId, isClerk, technicianSiteId, siteName]);
+  }, [effectiveSiteId, isClerk, technicianSiteId]);
 
   // Handle Starting the Drive
   const handleStartDrive = async () => {

@@ -20,6 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { sitesApi } from '../../api/sites.api';
 import { brandsApi } from '../../api/brands.api';
 import { Site, Brand } from '../../types';
+import { availableWarrantySites } from '../../services/warrantyRooftops';
 
 interface Step0Props {
   onNext: () => void;
@@ -38,7 +39,7 @@ const MOCK_BRANDS: Brand[] = [
 ];
 
 export const Step0_StartTicket: React.FC<Step0Props> = ({ onNext, onCancel }) => {
-  const { user } = useAuth();
+  const { user, activeSiteId } = useAuth();
   const {
     siteId,
     siteName,
@@ -58,59 +59,39 @@ export const Step0_StartTicket: React.FC<Step0Props> = ({ onNext, onCancel }) =>
   const [brandLoading, setBrandLoading] = useState(false);
   // authorizedBrandIds for the currently selected site (null = not yet loaded)
   const [siteAuthorizedIds, setSiteAuthorizedIds] = useState<string[] | null>(null);
-  const isNetworkAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
-
-  // Sites filtered only for restricted users. Network admins always see every live rooftop.
-  const authorizedSites = useMemo(() => {
-    if (isNetworkAdmin) return sites;
-    const allowed = user?.authorizedSiteIds;
-    if (!allowed || allowed.length === 0) return sites; // admin/no restriction: show all
-    return sites.filter((s) => allowed.includes(s.id));
-  }, [isNetworkAdmin, sites, user?.authorizedSiteIds]);
+  const authorizedSites = useMemo(() => availableWarrantySites(sites, user), [sites, user]);
+  const selectedSite = authorizedSites.find(site => site.id === siteId);
 
   // True when there is exactly one allowed rooftop (no picker needed)
   const singleSiteLocked = authorizedSites.length === 1;
 
-  /* -- Initial load: all sites + all brands -- */
   useEffect(() => {
+    let current = true;
     const fetchData = async () => {
       try {
         const [s, b] = await Promise.all([sitesApi.getSites(), brandsApi.getBrands()]);
-        const siteList = (s || []).filter((site) => site.isActive !== false);
-        const brandList = b || MOCK_BRANDS;
-        setSites(siteList);
-        setAllBrands(brandList);
-
-        // Determine allowed sites for this user
-        const allowed = isNetworkAdmin ? undefined : user?.authorizedSiteIds;
-        const allowedSites =
-          allowed && allowed.length > 0
-            ? siteList.filter((st) => allowed.includes(st.id))
-            : siteList;
-
-        // Auto-select first allowed site if none chosen
-        if (allowedSites.length > 0 && !siteId) {
-          const firstSite = allowedSites[0];
-          setSite(firstSite);
-          const authIds = firstSite.authorizedBrands ?? (firstSite as any).authorizedBrandIds ?? null;
-          setSiteAuthorizedIds(authIds);
-        } else if (siteId) {
-          // Restore authorized IDs for already-selected site
-          const current = siteList.find((s) => s.id === siteId);
-          const authIds = current?.authorizedBrands ?? (current as any)?.authorizedBrandIds ?? null;
-          setSiteAuthorizedIds(authIds);
-        }
+        if (!current) return;
+        setSites(s || []);
+        setAllBrands(b || MOCK_BRANDS);
       } catch (err) {
+        if (!current) return;
         console.warn('[Step0_StartTicket] Failed to load backend rooftops:', err);
         setSites([]);
         setAllBrands(MOCK_BRANDS);
         setSiteAuthorizedIds([]);
       } finally {
-        setLoading(false);
+        if (current) setLoading(false);
       }
     };
     fetchData();
-  }, []);
+    return () => { current = false; };
+  }, [user?.id]);
+
+  useEffect(() => {
+    const site = selectedSite ?? authorizedSites.find(item => item.id === activeSiteId) ?? authorizedSites[0];
+    if (site && !selectedSite) setSite(site);
+    setSiteAuthorizedIds(site?.authorizedBrands ?? (site as any)?.authorizedBrandIds ?? null);
+  }, [activeSiteId, authorizedSites, selectedSite, setSite]);
 
   /* -- When user selects a different site, fetch its authorized brands -- */
   const handleSiteSelect = async (site: Site) => {
@@ -274,7 +255,7 @@ export const Step0_StartTicket: React.FC<Step0Props> = ({ onNext, onCancel }) =>
         <Button
           title="Vehicle Info"
           variant="primary"
-          disabled={!isValidRo || !siteId || !brandId}
+          disabled={!isValidRo || !selectedSite || !brandId}
           onPress={onNext}
           rightIcon={<Icon name="chevron-right" size={18} color={colors.textInverse} />}
           style={{ flex: 2 }}

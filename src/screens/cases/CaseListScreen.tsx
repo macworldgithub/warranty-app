@@ -27,6 +27,7 @@ import { casesApi } from '../../api/cases.api';
 import { offlineStorage } from '../../services/offlineStorage';
 import { WarrantyCase, CaseStatus, Site } from '../../types';
 import { sitesApi } from '../../api/sites.api';
+import { assignedWarrantySiteIds } from '../../services/warrantyRooftops';
 import { NotificationModal } from '../../components/notifications/NotificationModal';
 import {
   notificationsService,
@@ -115,9 +116,9 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
   }, [initialTab]);
 
   const isClerk = user?.role === 'CLERK';
-  const clerkSiteId = activeSiteId || user?.defaultSiteId || user?.authorizedSiteIds?.[0];
+  const clerkSiteId = activeSiteId;
   const isAdmin = user?.role === 'ADMIN' || isClerk || user?.role === 'SERVICE_MANAGER';
-  const isNetworkAdmin = user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER';
+  const isNetworkAdmin = user?.role === 'ADMIN';
 
   useEffect(() => {
     if (!isClerk && !isNetworkAdmin) return;
@@ -152,6 +153,10 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
 
   const fetchCases = useCallback(async () => {
     setLoadError(null);
+    const assigned = assignedWarrantySiteIds(user);
+    const pending = !user || isAdmin ? [] : offlineStorage.getPendingUploads().filter(
+      item => item.technicianId === user.id && assigned.includes(item.siteId),
+    );
     try {
       const filters: Parameters<typeof casesApi.getCases>[0] = {};
       if (isClerk && clerkSiteId) {
@@ -161,7 +166,6 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
         filters.technicianName = user.name;
       }
       const data = await casesApi.getCases(filters);
-      const pending = isAdmin ? [] : offlineStorage.getPendingUploads();
       const serverList: WarrantyCase[] = Array.isArray(data) ? data : ((data as any)?.data ?? []);
       const serverIds = new Set(serverList.map((c: WarrantyCase) => c.id));
       const merged: WarrantyCase[] = [
@@ -191,7 +195,6 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Check your connection and try again.');
       // Load offline pending drafts with local evidence items
-      const pending = isAdmin ? [] : offlineStorage.getPendingUploads();
       const pendingWithLocal = pending.map((c) => {
         if (!c.vin) return c;
         const localInsp = offlineStorage.getVehicleInspection(c.vin);
@@ -212,7 +215,7 @@ export const CaseListScreen: React.FC<CaseListScreenProps> = ({
       setLoading(false);
       setRefreshing(false);
     }
-  }, [clerkSiteId, isAdmin, isClerk, user?.id, user?.name]);
+  }, [clerkSiteId, isAdmin, isClerk, user]);
 
   useEffect(() => {
     fetchCases();

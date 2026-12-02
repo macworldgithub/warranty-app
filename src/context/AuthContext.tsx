@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { AppState } from 'react-native';
 import {
   User,
   VerifyRegisterOtpDto,
@@ -7,6 +8,7 @@ import {
 } from '../types';
 import { authApi } from '../api/auth.api';
 import { apiClient } from '../api/client';
+import { assignedWarrantySiteIds } from '../services/warrantyRooftops';
 
 interface AuthContextType {
   user: User | null;
@@ -34,16 +36,14 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-function getInitialSiteId(user: User | null): string {
-  if (user?.role === 'ADMIN' || user?.role === 'SERVICE_MANAGER') {
+function getInitialSiteId(user: User | null, selected?: string): string {
+  if (user?.role === 'ADMIN') {
     return 'all';
   }
 
-  return (
-    user?.defaultSiteId ||
-    user?.authorizedSiteIds?.[0] ||
-    ''
-  );
+  const assigned = assignedWarrantySiteIds(user);
+  if (selected && assigned.includes(selected)) return selected;
+  return user?.defaultSiteId && assigned.includes(user.defaultSiteId) ? user.defaultSiteId : assigned[0] || '';
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -55,6 +55,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = () => {
     setUser(null);
     setToken(null);
+    setActiveSiteId('');
     apiClient.setToken(null);
   };
 
@@ -71,6 +72,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const me = await authApi.getMe();
           if (me) {
             setUser(me);
+            setToken(currentToken);
             setActiveSiteId(getInitialSiteId(me));
           }
         }
@@ -168,13 +170,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshMe = async () => {
     try {
+      const currentToken = apiClient.getToken();
+      if (!currentToken) return;
       const me = await authApi.getMe();
-      if (me) {
+      if (me && apiClient.getToken() === currentToken) {
         setUser(me);
-        setActiveSiteId(getInitialSiteId(me));
+        setActiveSiteId(current => getInitialSiteId(me, current));
       }
     } catch (e) {}
   };
+
+  useEffect(() => {
+    if (!token) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void refreshMe();
+    });
+    return () => subscription.remove();
+  }, [token]);
 
   return (
     <AuthContext.Provider
@@ -191,7 +203,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendForgotPasswordOtp,
         resetPassword,
         logout,
-        setActiveSiteId,
+        setActiveSiteId: siteId => {
+          if (user?.role === 'ADMIN' || assignedWarrantySiteIds(user).includes(siteId)) setActiveSiteId(siteId);
+        },
         refreshMe,
       }}
     >
